@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover">
+  <title>Calcolo Progetti</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#007bff">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <style>
+    html, body { margin: 0; height: 100%; background: #f0f2f5; overflow: hidden; }
+    /* contenitore che scorre: serve soprattutto su iPhone, dove l'iframe da solo scorre male */
+    #box { position: fixed; inset: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
+    #app { display: block; width: 100%; height: 100%; border: 0; background: white; }
+    #attesa {
+      position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #333; background: #f0f2f5; gap: 14px; text-align: center; padding: 20px; z-index: 2;
+    }
+    .rotella { width: 38px; height: 38px; border: 4px solid #cfe2ff; border-top-color: #007bff; border-radius: 50%; animation: gira .8s linear infinite; }
+    @keyframes gira { to { transform: rotate(360deg); } }
+    #riserva { display: none; }
+    #riserva a { display: inline-block; margin-top: 6px; background: #007bff; color: white; text-decoration: none; padding: 14px 22px; border-radius: 8px; font-weight: 600; }
+    .nascosto { display: none !important; }
+
+    /* Invito a installare l'app (solo nel browser, non quando è già installata) */
+    #installa {
+      position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 3;
+      display: none; align-items: center; gap: 10px; background: #343a40; color: white;
+      padding: 12px 14px; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.3);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 15px;
+    }
+    #installa .testo { flex: 1; line-height: 1.35; }
+    #installa button { border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; }
+    #btnInstalla { background: #28a745; color: white; padding: 10px 14px; }
+    #btnChiudi { background: none; color: #ccc; font-size: 22px; padding: 0 4px; }
+  </style>
+</head>
+<body>
+  <div id="attesa">
+    <div class="rotella"></div>
+    <div id="msg">Caricamento…</div>
+    <div id="riserva">
+      <div>Ci sta mettendo troppo.</div>
+      <a id="apriDiretto" href="#">Apri l'app</a>
+    </div>
+  </div>
+  <div id="installa">
+    <span class="testo" id="installaTesto">Installa l'app sul telefono</span>
+    <button id="btnInstalla">Installa</button>
+    <button id="btnChiudi" aria-label="Chiudi">×</button>
+  </div>
+  <div id="box"><iframe id="app" class="nascosto" allow="clipboard-write"></iframe></div>
+
+<script>
+  // ⬇⬇⬇ INCOLLA QUI L'URL DEL DEPLOYMENT (quello che finisce con /exec) ⬇⬇⬇
+  const URL_APP = 'https://script.google.com/macros/s/INCOLLA_QUI_ID/exec';
+
+  const app = document.getElementById('app');
+  document.getElementById('apriDiretto').href = URL_APP;
+
+  if (!navigator.onLine) {
+    document.querySelector('.rotella').style.display = 'none';
+    document.getElementById('msg').textContent = 'Nessuna connessione. Controlla internet e riapri l\'app.';
+    window.addEventListener('online', () => location.reload());
+  } else {
+    app.onload = () => {
+      app.classList.remove('nascosto');
+      document.getElementById('attesa').classList.add('nascosto');
+    };
+    app.src = URL_APP;
+    // Se dopo 15 secondi non si è aperta, propone il collegamento diretto
+    setTimeout(() => {
+      if (app.classList.contains('nascosto')) document.getElementById('riserva').style.display = 'block';
+    }, 15000);
+  }
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+
+  /* ---------- Installazione su qualunque dispositivo ---------- */
+  const giaInstallata = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const banner = document.getElementById('installa');
+  let chiusoPrima = false;
+  try { chiusoPrima = localStorage.getItem('installa_chiuso') === '1'; } catch (e) {}
+  document.getElementById('btnChiudi').onclick = () => {
+    banner.style.display = 'none';
+    try { localStorage.setItem('installa_chiuso', '1'); } catch (e) {}
+  };
+
+  if (!giaInstallata && !chiusoPrima) {
+    // Android / PC (Chrome, Edge, Samsung Internet): tasto Installa vero
+    let richiesta = null;
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      richiesta = e;
+      banner.style.display = 'flex';
+    });
+    document.getElementById('btnInstalla').onclick = async () => {
+      if (!richiesta) return;
+      richiesta.prompt();
+      await richiesta.userChoice;
+      richiesta = null;
+      banner.style.display = 'none';
+    };
+    window.addEventListener('appinstalled', () => banner.style.display = 'none');
+
+    // iPhone / iPad: non esiste il tasto, si spiega come fare
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (ios) {
+      const safari = !/crios|fxios|edgios/i.test(navigator.userAgent);
+      document.getElementById('installaTesto').innerHTML = safari
+        ? 'Per installare: tocca <b>Condividi</b> ⬆️ e poi <b>Aggiungi alla schermata Home</b>'
+        : 'Per installare apri questa pagina con <b>Safari</b>';
+      document.getElementById('btnInstalla').style.display = 'none';
+      banner.style.display = 'flex';
+    }
+  }
+</script>
+</body>
+</html>
